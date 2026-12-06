@@ -11,7 +11,6 @@ import acr.browser.lightning.compose.imeInsetsPadding
 import acr.browser.lightning.search.SuggestionsModel
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.compose.runtime.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
