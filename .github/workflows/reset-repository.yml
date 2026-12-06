@@ -1,0 +1,96 @@
+name: Complete Reset Repository
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  reset:
+    name: Erase Repository History and Data
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Delete all Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="${GITHUB_REPOSITORY}"
+
+          gh api --paginate "repos/$REPO/releases?per_page=100" \
+            --jq '.[].id' |
+          while read -r ID; do
+            [ -z "$ID" ] && continue
+            gh api -X DELETE "repos/$REPO/releases/$ID" || true
+          done
+
+      - name: Delete all Tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="${GITHUB_REPOSITORY}"
+
+          gh api --paginate "repos/$REPO/git/matching-refs/tags/" \
+            --jq '.[].ref' |
+          while read -r REF; do
+            [ -z "$REF" ] && continue
+            gh api -X DELETE "repos/$REPO/git/refs/${REF#refs/}" || true
+          done
+
+      - name: Delete all Actions workflow runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="${GITHUB_REPOSITORY}"
+
+          gh api --paginate "repos/$REPO/actions/runs?per_page=100" \
+            --jq '.workflow_runs[].id' |
+          while read -r ID; do
+            [ -z "$ID" ] && continue
+            gh api -X DELETE "repos/$REPO/actions/runs/$ID" || true
+          done
+
+      - name: Delete other branches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="${GITHUB_REPOSITORY}"
+
+          gh api --paginate "repos/$REPO/branches?per_page=100" \
+            --jq '.[].name' |
+          while read -r BRANCH; do
+            [ -z "$BRANCH" ] && continue
+            [ "$BRANCH" = "main" ] && continue
+
+            gh api -X DELETE \
+              "repos/$REPO/git/refs/heads/$BRANCH" || true
+          done
+
+      - name: Replace Git history with a clean empty commit
+        run: |
+          git checkout --orphan clean-start
+
+          git rm -rf . || true
+
+          git clean -fdx
+
+          git commit --allow-empty -m "Fresh repository start"
+
+          git push --force origin HEAD:main
+
+      - name: Reset completed
+        run: |
+          echo "Repository reset process completed."
