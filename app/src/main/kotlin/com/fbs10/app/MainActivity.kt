@@ -192,10 +192,23 @@ class MainActivity : Activity() {
                 defaultUserAgent = settings.userAgentString
             }
             settings.userAgentString = defaultUserAgent
+            // Facebook يحتاج JavaScript وDOM Storage للجلسة وتسجيل الدخول.
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.allowFileAccess = true
-            settings.allowContentAccess = true
+
+            // لا تسمح لصفحات الويب بقراءة ملفات التطبيق المحلية.
+            settings.allowFileAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+
+            // منع تحميل محتوى HTTP غير المشفر داخل صفحات HTTPS.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            }
+            // تفعيل Safe Browsing على إصدارات Android التي تدعمه.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
 
             val cookieManager = CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
