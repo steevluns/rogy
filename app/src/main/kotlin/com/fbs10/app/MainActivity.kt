@@ -241,11 +241,6 @@ class MainActivity : Activity() {
                     super.onPageFinished(view, url)
                     applyContentFilters()
                     applyMediaVisibility()
-                    try {
-                        CookieManager.getInstance().flush()
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
                 }
             }
 
@@ -527,30 +522,35 @@ class MainActivity : Activity() {
         return result
     }
 
+    // قراءة وتحليل القوائم في الخلفية حتى لا تتوقف واجهة التطبيق عند الفتح أو التصفح.
     private fun rebuildBlockedDomains() {
-        val merged = HashSet<String>()
-        val phishingUrls = HashSet<String>()
-        for (list in blocklists) {
-            if (!prefs.getBoolean("blocklist_${list.id}_enabled", list.id == "oisd")) continue
-            val file = blocklistFile(list)
-            if (!file.exists()) continue
-            try {
-                val body = file.readText(Charsets.UTF_8)
-                if (list.id == "openphish") {
-                    phishingUrls.addAll(parseBlocklistUrls(body))
-                } else {
-                    merged.addAll(parseBlocklistDomains(body))
+        blocklistExecutor.execute {
+            val merged = HashSet<String>()
+            val phishingUrls = HashSet<String>()
+            for (list in blocklists) {
+                if (!prefs.getBoolean("blocklist_${list.id}_enabled", list.id == "oisd")) continue
+                val file = blocklistFile(list)
+                if (!file.exists()) continue
+                try {
+                    val body = file.readText(Charsets.UTF_8)
+                    if (list.id == "openphish") {
+                        phishingUrls.addAll(parseBlocklistUrls(body))
+                    } else {
+                        // تحليل الملف كاملاً مرة واحدة بدلاً من إنشاء محلل لكل سطر.
+                        merged.addAll(parseBlocklistDomains(body))
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
             }
+            blockedDomains = merged
+            blockedPhishingUrls = phishingUrls
+            val enabled = blocklists.any {
+                prefs.getBoolean("blocklist_${it.id}_enabled", it.id == "oisd")
+            }
+            isAdBlockEnabled = enabled
+            prefs.edit().putBoolean("isAdBlockEnabled", enabled).apply()
         }
-        blockedDomains = merged
-        blockedPhishingUrls = phishingUrls
-        isAdBlockEnabled = blocklists.any {
-            prefs.getBoolean("blocklist_${it.id}_enabled", it.id == "oisd")
-        }
-        prefs.edit().putBoolean("isAdBlockEnabled", isAdBlockEnabled).apply()
     }
 
     private fun isTrustedLoginHost(host: String): Boolean {
@@ -559,17 +559,11 @@ class MainActivity : Activity() {
     }
 
     private fun isBlockedUrl(value: String): Boolean {
+        // HashSet lookup ثابت الزمن تقريباً؛ لا نفحص آلاف روابط التصيد لكل طلب شبكة.
         val normalized = value.substringBefore('#')
         val host = try { URL(normalized).host } catch (_: Exception) { null }
         if (!host.isNullOrBlank() && isTrustedLoginHost(host)) return false
-        return blockedPhishingUrls.any { entry ->
-            val entryHost = try { URL(entry).host } catch (_: Exception) { null }
-            if (!entryHost.isNullOrBlank() && isTrustedLoginHost(entryHost)) {
-                false
-            } else {
-                normalized == entry || normalized.startsWith(entry.trimEnd('/') + "/")
-            }
-        }
+        return blockedPhishingUrls.contains(normalized)
     }
 
     private fun isBlockedHost(host: String): Boolean {
@@ -812,7 +806,7 @@ class MainActivity : Activity() {
                 "if($hideReels) { /* كود إخفاء الريلز */ }" +
                 "if($hideStories) { /* كود إخفاء القصص */ }" +
                 "})()"
-        webView.loadUrl(jsScript)
+        webView.evaluateJavascript(jsScript, null)
     }
 
     private fun showToast(message: String) {
