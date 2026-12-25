@@ -204,7 +204,7 @@ class MainActivity : Activity() {
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
                     val host = request?.url?.host?.lowercase(Locale.ROOT)
-                    if (!host.isNullOrBlank() && (isBlockedHost(host) || isBlockedUrl(request.url.toString()))) {
+                    if (!host.isNullOrBlank() && (isBlockedHost(host) || isBlockedUrl(request?.url?.toString().orEmpty()))) {
                         return WebResourceResponse(
                             "text/plain",
                             "UTF-8",
