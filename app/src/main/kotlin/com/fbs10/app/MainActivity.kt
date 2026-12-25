@@ -483,10 +483,214 @@ class MainActivity : Activity() {
                 (tokens[0] == "0.0.0.0" || tokens[0] == "127.0.0.1" ||
                  tokens[0] == "::" || tokens[0] == "::1")) tokens[1] else tokens[0]
 
-            candidate = candidate.removePrefix("||").removePrefix("*.").trim()
-                .substringBefore('^').substringBefore('/')
-                .substringBefore('
-        val options = arrayOf(
+            candidate = candidate.removePrefix("||").removePrefix("*.")
+            if (candidate.startsWith("http://") || candidate.startsWith("https://")) {
+                candidate = try { URL(candidate).host } catch (_: Exception) { "" }
+            } else {
+                candidate = candidate.trim().substringBefore('^').substringBefore('/')
+                    .trim('|', '.', ' ')
+            }
+            candidate = candidate.lowercase(Locale.ROOT).removePrefix("www.")
+            if (candidate.length > 2 && candidate.length < 254 &&
+                candidate.contains('.') && !candidate.contains(' ') &&
+                candidate.matches(Regex("[a-z0-9.-]+")) &&
+                !candidate.startsWith(".") && !candidate.endsWith(".")) {
+                result.add(candidate)
+            }
+        }
+        return result
+    }
+
+    private fun rebuildBlockedDomains() {
+        val merged = HashSet<String>()
+        for (list in blocklists) {
+            if (prefs.getBoolean("blocklist_${list.id}_enabled", list.id == "oisd")) {
+                val file = blocklistFile(list)
+                if (file.exists()) {
+                    try {
+                        file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                            lines.forEach { line -> merged.addAll(parseBlocklistDomains(line)) }
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+            }
+        }
+        blockedDomains = merged
+        isAdBlockEnabled = blocklists.any {
+            prefs.getBoolean("blocklist_${it.id}_enabled", it.id == "oisd")
+        }
+        prefs.edit().putBoolean("isAdBlockEnabled", isAdBlockEnabled).apply()
+    }
+
+    private fun isBlockedHost(host: String): Boolean {
+        val normalized = host.lowercase(Locale.ROOT).trimEnd('.')
+        val allowed = listOf("facebook.com", "fbcdn.net", "fbsbx.com", "messenger.com", "meta.com")
+        if (allowed.any { normalized == it || normalized.endsWith(".$it") }) return false
+        var candidate = normalized
+        while (candidate.contains('.')) {
+            if (blockedDomains.contains(candidate)) return true
+            candidate = candidate.substringAfter('.')
+        }
+        return blockedDomains.contains(candidate)
+    }
+
+    private fun formatBlocklistDate(timestamp: Long): String {
+        if (timestamp <= 0L) return "لم يتم التحديث بعد"
+        return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+    }
+
+    private fun showAdBlockSettingsDialog() {
+        val scroll = ScrollView(this)
+        scroll.setBackgroundColor(Color.rgb(10, 10, 10))
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            setBackgroundColor(Color.rgb(10, 10, 10))
+        }
+        scroll.addView(content)
+
+        val title = TextView(this).apply {
+            text = "Ad Block Settings"
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, dp(22))
+        }
+        content.addView(title)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setNegativeButton("إغلاق", null)
+            .create()
+
+        for (list in blocklists) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(14))
+                setBackgroundColor(Color.rgb(20, 20, 20))
+            }
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val name = TextView(this).apply {
+                text = list.title
+                textSize = 18f
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val toggle = Switch(this).apply {
+                isChecked = prefs.getBoolean("blocklist_${list.id}_enabled", list.id == "oisd")
+                setTextColor(Color.WHITE)
+                contentDescription = "تفعيل أو إيقاف ${list.title}"
+            }
+            header.addView(name)
+            header.addView(toggle)
+            card.addView(header)
+
+            val count = prefs.getInt("blocklist_${list.id}_count", 0)
+            val updated = prefs.getLong("blocklist_${list.id}_updated", 0L)
+            val details = TextView(this).apply {
+                text = "القواعد: $count • آخر تحديث: ${formatBlocklistDate(updated)}"
+                textSize = 14f
+                setTextColor(Color.LTGRAY)
+                setPadding(0, dp(4), 0, dp(10))
+            }
+            card.addView(details)
+
+            val updateButton = Button(this).apply {
+                text = "تحديث"
+                isAllCaps = false
+                minHeight = dp(44)
+            }
+            card.addView(updateButton)
+
+            toggle.setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("blocklist_${list.id}_enabled", checked).apply()
+                rebuildBlockedDomains()
+                showToast(if (checked) "تم تفعيل ${list.title}" else "تم إيقاف ${list.title}")
+            }
+
+            updateButton.setOnClickListener {
+                updateButton.isEnabled = false
+                updateButton.text = "جارٍ التحديث..."
+                details.text = "جارٍ تنزيل وتحديث القواعد..."
+                blocklistExecutor.execute {
+                    try {
+                        val connection = (URL(list.url).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 20000
+                            readTimeout = 45000
+                            requestMethod = "GET"
+                            setRequestProperty("User-Agent", "Rogy-Android/1.0")
+                            instanceFollowRedirects = true
+                        }
+                        val body = try {
+                            if (connection.responseCode !in 200..299) {
+                                throw IllegalStateException("HTTP ${connection.responseCode}")
+                            }
+                            connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        } finally {
+                            connection.disconnect()
+                        }
+                        val domains = parseBlocklistDomains(body)
+                        if (domains.isEmpty()) throw IllegalStateException("القائمة المستلمة فارغة أو غير صالحة")
+                        blocklistFile(list).writeText(body, Charsets.UTF_8)
+                        val now = System.currentTimeMillis()
+                        prefs.edit()
+                            .putInt("blocklist_${list.id}_count", domains.size)
+                            .putLong("blocklist_${list.id}_updated", now)
+                            .apply()
+                        runOnUiThread {
+                            rebuildBlockedDomains()
+                            details.text = "القواعد: ${domains.size} • آخر تحديث: ${formatBlocklistDate(now)}"
+                            updateButton.isEnabled = true
+                            updateButton.text = "تحديث"
+                            showToast("تم تحديث ${list.title}")
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            val oldCount = prefs.getInt("blocklist_${list.id}_count", 0)
+                            val oldUpdated = prefs.getLong("blocklist_${list.id}_updated", 0L)
+                            details.text = "القواعد: $oldCount • آخر تحديث: ${formatBlocklistDate(oldUpdated)}"
+                            updateButton.isEnabled = true
+                            updateButton.text = "إعادة المحاولة"
+                            showToast("فشل تحديث ${list.title}: تحقق من الاتصال")
+                        }
+                    }
+                }
+            }
+
+            val cardParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+            content.addView(card, cardParams)
+        }
+
+        val updateAll = Button(this).apply {
+            text = "تحديث جميع القوائم"
+            isAllCaps = false
+            minHeight = dp(48)
+            setOnClickListener {
+                for (index in 0 until content.childCount) {
+                    val card = content.getChildAt(index) as? LinearLayout ?: continue
+                    if (card.childCount < 3) continue
+                    val button = card.getChildAt(2) as? Button ?: continue
+                    button.performClick()
+                }
+            }
+        }
+        content.addView(updateAll)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.black)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    // عرض القائمة كاملة بجميع الخيارات الـ 9
+    private fun showFilterMenuDialog() {
             "إخفاء الممول" + if (hideSponsored) " [مفعل]" else "",
             "إخفاء اقتراحات قد تعجبك" + if (hideSuggestions) " [مفعل]" else "",
             "إخفاء أشخاص قد تعرفهم" + if (hidePeopleYouMayKnow) " [مفعل]" else "",
