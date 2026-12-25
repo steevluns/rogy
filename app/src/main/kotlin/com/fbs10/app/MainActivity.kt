@@ -410,7 +410,7 @@ class MainActivity : Activity() {
                 "if (!style) {" +
                     "style = document.createElement('style');" +
                     "style.id = id;" +
-                    "style.textContent = 'img, picture, video[poster], svg image, [role=\\\"img\\\"] { display: none !important; }';" +
+                    "style.textContent = 'img, picture, video[poster], svg image, [role=img] { display: none !important; }';" +
                     "(document.head || document.documentElement).appendChild(style);" +
                 "}" +
             "})();"
