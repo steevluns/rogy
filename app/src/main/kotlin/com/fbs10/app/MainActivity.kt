@@ -41,6 +41,11 @@ class MainActivity : Activity() {
 
     private var isAdBlockEnabled = false
     private var isMediaBlocked = false
+    private var defaultUserAgent: String? = null
+
+    private val desktopUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     
     // الخيارات التسعة كاملة
     private var hideSponsored = false
@@ -116,12 +121,12 @@ class MainActivity : Activity() {
 
             // 5. زر الإشعارات
             btnNotifications.setOnClickListener {
-                webView.loadUrl("https://m.facebook.com/notifications")
+                loadMobileFacebookPage("https://m.facebook.com/notifications")
             }
 
-            // 6. زر الرسائل
+            // 6. فتح رسائل فيسبوك بواجهة سطح المكتب
             btnShare.setOnClickListener {
-                webView.loadUrl("https://m.facebook.com/messages")
+                openDesktopMessages()
             }
 
             // 7. زر قائمة الاقتراحات والمرشحات
@@ -143,6 +148,10 @@ class MainActivity : Activity() {
     private fun configureWebView() {
         try {
             val settings: WebSettings = webView.settings
+            if (defaultUserAgent == null) {
+                defaultUserAgent = settings.userAgentString
+            }
+            settings.userAgentString = defaultUserAgent
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
@@ -197,9 +206,37 @@ class MainActivity : Activity() {
                 }
             }
 
-            webView.loadUrl("https://m.facebook.com")
+            loadMobileFacebookPage("https://m.facebook.com")
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    // يعرض صندوق رسائل Facebook باستخدام موقع سطح المكتب داخل WebView.
+    private fun openDesktopMessages() {
+        try {
+            val settings = webView.settings
+            if (defaultUserAgent == null) {
+                defaultUserAgent = settings.userAgentString
+            }
+            settings.userAgentString = desktopUserAgent
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            webView.loadUrl("https://www.facebook.com/messages/")
+        } catch (e: Exception) {
+            e.printStackTrace()
+            showToast("تعذر فتح رسائل فيسبوك")
+        }
+    }
+
+    // يعيد وكيل المستخدم إلى وضع الهاتف عند فتح بقية صفحات فيسبوك.
+    private fun loadMobileFacebookPage(url: String) {
+        try {
+            defaultUserAgent?.let { webView.settings.userAgentString = it }
+            webView.loadUrl(url)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            showToast("تعذر فتح الصفحة")
         }
     }
 
@@ -257,7 +294,7 @@ class MainActivity : Activity() {
 
         listView.setOnItemClickListener { _, _, position, _ ->
             val selectedBookmark = bookmarksList[position]
-            webView.loadUrl(selectedBookmark.url)
+            loadMobileFacebookPage(selectedBookmark.url)
             dialog.dismiss()
         }
 
