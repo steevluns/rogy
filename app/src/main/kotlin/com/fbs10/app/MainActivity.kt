@@ -270,16 +270,14 @@ class MainActivity : Activity() {
             webView.webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread {
-                        val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) ||
-                            request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                        val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
                         if (!wantsCamera) {
                             request.deny()
                             return@runOnUiThread
                         }
                         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                             request.grant(request.resources.filter {
-                                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
-                                    it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
                             }.toTypedArray())
                         } else {
                             pendingWebPermissionRequest = request
@@ -507,8 +505,7 @@ class MainActivity : Activity() {
                 } else if (request != null && grantResults.isNotEmpty() &&
                     grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     request.grant(request.resources.filter {
-                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
-                            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
                     }.toTypedArray())
                 } else {
                     request?.deny()
