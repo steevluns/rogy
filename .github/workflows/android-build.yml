@@ -8,6 +8,7 @@ on:
     paths:
       - "app/**"
       - "build.gradle"
+      - "gradle.properties"
       - "settings.gradle"
       - ".github/workflows/android-build.yml"
 
