@@ -55,9 +55,19 @@ class MainActivity : Activity() {
 
     private val blocklists = listOf(
         Blocklist("oisd", "OISD", "https://big.oisd.nl/domainswild2"),
-        Blocklist("1hosts", "1Hosts", "https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/domains.txt"),
+        Blocklist("1hosts", "1Hosts Lite", "https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/domains.txt"),
+        Blocklist("adguard_dns", "AdGuard DNS", "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt"),
+        Blocklist("hagezi_light", "HaGeZi Light", "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt"),
         Blocklist("porn", "Porn", "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"),
         Blocklist("openphish", "OpenPhish (تصيد)", "https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt")
+    )
+
+    // نطاقات أساسية مستثناة دائماً لحماية تسجيل الدخول والجلسات والتحقق الأمني.
+    private val trustedLoginDomains = setOf(
+        "facebook.com", "facebook.net", "fbcdn.net", "fbsbx.com",
+        "messenger.com", "meta.com", "fb.com", "fb.me", "m.me",
+        "instagram.com", "cdninstagram.com",
+        "hcaptcha.com", "recaptcha.net", "challenges.cloudflare.com"
     )
 
     private val blocklistExecutor = Executors.newFixedThreadPool(2)
@@ -543,17 +553,28 @@ class MainActivity : Activity() {
         prefs.edit().putBoolean("isAdBlockEnabled", isAdBlockEnabled).apply()
     }
 
+    private fun isTrustedLoginHost(host: String): Boolean {
+        val normalized = host.lowercase(Locale.ROOT).trimEnd('.')
+        return trustedLoginDomains.any { normalized == it || normalized.endsWith(".$it") }
+    }
+
     private fun isBlockedUrl(value: String): Boolean {
         val normalized = value.substringBefore('#')
+        val host = try { URL(normalized).host } catch (_: Exception) { null }
+        if (!host.isNullOrBlank() && isTrustedLoginHost(host)) return false
         return blockedPhishingUrls.any { entry ->
-            normalized == entry || normalized.startsWith(entry.trimEnd('/') + "/")
+            val entryHost = try { URL(entry).host } catch (_: Exception) { null }
+            if (!entryHost.isNullOrBlank() && isTrustedLoginHost(entryHost)) {
+                false
+            } else {
+                normalized == entry || normalized.startsWith(entry.trimEnd('/') + "/")
+            }
         }
     }
 
     private fun isBlockedHost(host: String): Boolean {
         val normalized = host.lowercase(Locale.ROOT).trimEnd('.')
-        val allowed = listOf("facebook.com", "fbcdn.net", "fbsbx.com", "messenger.com", "meta.com")
-        if (allowed.any { normalized == it || normalized.endsWith(".$it") }) return false
+        if (isTrustedLoginHost(normalized)) return false
         var candidate = normalized
         while (candidate.contains('.')) {
             if (blockedDomains.contains(candidate)) return true
