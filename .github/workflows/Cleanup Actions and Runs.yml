@@ -1,0 +1,64 @@
+name: Cleanup Actions Logs and Runs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: cleanup-actions-logs
+  cancel-in-progress: false
+
+jobs:
+  delete-old-runs:
+    name: Delete completed workflow runs and their logs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Delete all completed workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          run_ids_file="$(mktemp)"
+          trap 'rm -f "$run_ids_file"' EXIT
+
+          gh api --paginate "repos/$GH_REPO/actions/runs?per_page=100" \
+            --jq '.workflow_runs[] | select(.status == "completed") | .id' > "$run_ids_file"
+
+          deleted=0
+          failed=0
+          skipped=0
+
+          while IFS= read -r run_id; do
+            [[ -z "$run_id" ]] && continue
+            if [[ "$run_id" == "$CURRENT_RUN_ID" ]]; then
+              skipped=$((skipped + 1))
+              continue
+            fi
+            if gh api --silent --method DELETE "repos/$GH_REPO/actions/runs/$run_id"; then
+              echo "Deleted workflow run and its logs/artifacts: $run_id"
+              deleted=$((deleted + 1))
+            else
+              echo "::warning::Could not delete workflow run: $run_id"
+              failed=$((failed + 1))
+            fi
+          done < "$run_ids_file"
+
+          {
+            echo "## Actions cleanup"
+            echo "- Completed workflow runs deleted: $deleted"
+            echo "- Current workflow runs skipped: $skipped"
+            echo "- Failed deletions: $failed"
+            echo "- Deleting a workflow run also deletes its logs and associated artifacts."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if (( failed > 0 )); then
+            exit 1
+          fi
