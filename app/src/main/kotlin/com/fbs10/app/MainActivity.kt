@@ -71,6 +71,9 @@ class MainActivity : Activity() {
     )
 
     private val blocklistExecutor = Executors.newFixedThreadPool(2)
+    // إعادة استخدام الأنماط بدلاً من إعادة ترجمتها لكل سطر في قوائم الحظر الكبيرة.
+    private val whitespaceRegex = Regex("\\s+")
+    private val domainRegex = Regex("[a-z0-9.-]+")
     @Volatile private var blockedDomains: Set<String> = emptySet()
     @Volatile private var blockedPhishingUrls: Set<String> = emptySet()
 
@@ -483,7 +486,7 @@ class MainActivity : Activity() {
                 line = line.trim('|')
             }
 
-            val tokens = line.split(Regex("\\s+")).filter { it.isNotBlank() }
+            val tokens = line.split(whitespaceRegex).filter { it.isNotBlank() }
             if (tokens.isEmpty()) continue
             var candidate = if (tokens.size >= 2 &&
                 (tokens[0] == "0.0.0.0" || tokens[0] == "127.0.0.1" ||
@@ -499,7 +502,7 @@ class MainActivity : Activity() {
             candidate = candidate.lowercase(Locale.ROOT).removePrefix("www.")
             if (candidate.length > 2 && candidate.length < 254 &&
                 candidate.contains('.') && !candidate.contains(' ') &&
-                candidate.matches(Regex("[a-z0-9.-]+")) &&
+                domainRegex.matches(candidate) &&
                 !candidate.startsWith(".") && !candidate.endsWith(".")) {
                 result.add(candidate)
             }
