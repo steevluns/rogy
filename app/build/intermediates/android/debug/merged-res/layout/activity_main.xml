@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#000000">
+
+    <!-- شريط الأدوات العلوي -->
+    <LinearLayout
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:background="#121212"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp">
+
+        <!-- 1. زر إخفاء الإعلانات X -->
+        <ImageButton
+            android:id="@+id/btn_adblock"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            android:tint="#808080"
+            android:contentDescription="AdBlock" />
+
+        <!-- 2. زر الأدوات -->
+        <ImageButton
+            android:id="@+id/btn_tools"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_manage"
+            android:tint="#008080"
+            android:contentDescription="Tools" />
+
+        <!-- 3. زر الصور -->
+        <ImageButton
+            android:id="@+id/btn_block_media"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_gallery"
+            android:tint="#FFFFFF"
+            android:contentDescription="Block Media" />
+
+        <!-- 4. زر النجمة الخضراء -->
+        <ImageButton
+            android:id="@+id/btn_star_green"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/btn_star_big_on"
+            android:tint="#4CAF50"
+            android:contentDescription="Star Green" />
+
+        <!-- 5. زر النجمة الرمادية -->
+        <ImageButton
+            android:id="@+id/btn_star_a"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/btn_star_big_off"
+            android:tint="#808080"
+            android:contentDescription="Star A" />
+
+        <!-- 6. زر السهم / المشاركة -->
+        <ImageButton
+            android:id="@+id/btn_share"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_send"
+            android:tint="#808080"
+            android:contentDescription="Share" />
+
+        <!-- 7. زر التنبيهات / الجرس -->
+        <ImageButton
+            android:id="@+id/btn_notifications"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_popup_reminder"
+            android:tint="#808080"
+            android:contentDescription="Notifications" />
+
+        <!-- 8. زر القائمة / التقويم -->
+        <ImageButton
+            android:id="@+id/btn_menu"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_my_calendar"
+            android:tint="#FFFFFF"
+            android:contentDescription="Menu" />
+
+    </LinearLayout>
+
+    <!-- عرض صفحة الويب -->
+    <WebView
+        android:id="@+id/webView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+</LinearLayout>

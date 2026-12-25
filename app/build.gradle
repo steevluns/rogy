@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+    id 'kotlin-android'
+}
+
+android {
+    namespace 'com.fbs10.app'
+    compileSdk 33
+
+    defaultConfig {
+        applicationId "com.fbs10.app"
+        minSdk 21
+        targetSdk 33
+        versionCode 1
+        versionName "1.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        release {
+            // يفترض أن ملف المفتاح موجود داخل مجلد app مباشرة باسم fbs10.jks
+            storeFile file("fbs10.jks")
+            storePassword "fbsfbsfbss"
+            keyAlias "fbs10s"
+            keyPassword "fbsfbsfbss"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.release
+        }
+        debug {
+            // توقيع نسخة الـ debug بنفس المفتاح لتجنب خطأ unsigned عند البناء
+            signingConfig signingConfigs.release
+        }
+    }
+
+    // لتحديد اسم ملف الـ APK المخرج وتجنب الأسماء الافتراضية
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "FBS10-${variant.name}.apk"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = '1.8'
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.9.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.8.0'
+}

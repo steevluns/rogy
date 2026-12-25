@@ -1,0 +1,7 @@
+ctx	ea2ebdb9174a271b901c4ce077dc71be
+s	/storage/emulated/0/Android/data/com.tyron.code/files/codeassist/projects/fbs10/app/src/main/kotlin/com/fbs10/app/MainActivity.kt	d9a67c3298f09eb57ffa8acec66e6c06
+o	/storage/emulated/0/Android/data/com.tyron.code/files/codeassist/projects/fbs10/app/src/main/kotlin/com/fbs10/app/MainActivity.kt	com/fbs10/app/Bookmark.class,com/fbs10/app/MainActivity.class,com/fbs10/app/MainActivity$configureWebView$1.class,com/fbs10/app/MainActivity$configureWebView$2.class
+a	com/fbs10/app/Bookmark.class	9393e2525111eaac653d1e5011ff82c5
+a	com/fbs10/app/MainActivity$configureWebView$1.class	5a606ef86e891b9753566feb5431abb6
+a	com/fbs10/app/MainActivity$configureWebView$2.class	ed6dbf9384fa0c2e42139a4010c1f8fe
+a	com/fbs10/app/MainActivity.class	1eeb67b08b69bba0ab4bb2adff27281c

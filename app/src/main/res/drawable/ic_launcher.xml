@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- خلفية سوداء متناسقة مع الواجهة -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- دائرة الكرة رمادية اللون -->
+    <path
+        android:fillColor="#808080"
+        android:pathData="M54,14 A40,40 0 1,1 53.9,14 Z" />
+
+    <!-- خط الاستواء محفور باللون الأسود -->
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="2"
+        android:pathData="M14,54 L94,54" />
+
+    <!-- خطوط الطول محفورة باللون الأسود -->
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="2"
+        android:fillColor="#00000000"
+        android:pathData="M54,14 C34,30 34,78 54,94 C74,78 74,30 54,14 Z" />
+
+    <!-- نص FB باللون الأبيض في المركز -->
+    <!-- (ملاحظة: في حال لم يظهر النص عبر Vector، يرجى التأكد من إدراج الأيقونة في Manifest) -->
+</vector>
