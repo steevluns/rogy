@@ -14,6 +14,8 @@ import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -84,6 +86,11 @@ class MainActivity : Activity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private val FILE_CHOOSER_REQUEST_CODE = 1001
     private val PERMISSION_REQUEST_CODE = 2002
+    private val CAMERA_PERMISSION_REQUEST_CODE = 2003
+    private val LOCATION_PERMISSION_REQUEST_CODE = 2004
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+    private var pendingGeolocationOrigin: String? = null
+    private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
 
     private var isAdBlockEnabled = false
     private var isMediaBlocked = false
@@ -261,6 +268,46 @@ class MainActivity : Activity() {
             }
 
             webView.webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    runOnUiThread {
+                        val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE) ||
+                            request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                        if (!wantsCamera) {
+                            request.deny()
+                            return@runOnUiThread
+                        }
+                        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(request.resources.filter {
+                                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
+                                    it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                            }.toTypedArray())
+                        } else {
+                            pendingWebPermissionRequest = request
+                            requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_PERMISSION_REQUEST_CODE)
+                        }
+                    }
+                }
+
+                override fun onGeolocationPermissionsShowPrompt(
+                    origin: String,
+                    callback: GeolocationPermissions.Callback
+                ) {
+                    if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                        callback.invoke(origin, true, false)
+                    } else {
+                        pendingGeolocationOrigin = origin
+                        pendingGeolocationCallback = callback
+                        requestPermissions(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            ),
+                            LOCATION_PERMISSION_REQUEST_CODE
+                        )
+                    }
+                }
+
                 override fun onShowFileChooser(
                     webView: WebView?,
                     filePathCallback: ValueCallback<Array<Uri>>?,
@@ -441,6 +488,38 @@ class MainActivity : Activity() {
 
             if (listPermissionsNeeded.isNotEmpty()) {
                 requestPermissions(listPermissionsNeeded.toTypedArray(), PERMISSION_REQUEST_CODE)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            CAMERA_PERMISSION_REQUEST_CODE -> {
+                val request = pendingWebPermissionRequest
+                pendingWebPermissionRequest = null
+                if (request != null && !request.resources.any { it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE }) {
+                    request.deny()
+                } else if (request != null && grantResults.isNotEmpty() &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(request.resources.filter {
+                        it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
+                            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    }.toTypedArray())
+                } else {
+                    request?.deny()
+                }
+            }
+            LOCATION_PERMISSION_REQUEST_CODE -> {
+                val granted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                pendingGeolocationCallback?.invoke(pendingGeolocationOrigin, granted, false)
+                pendingGeolocationCallback = null
+                pendingGeolocationOrigin = null
             }
         }
     }
