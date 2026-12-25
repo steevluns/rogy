@@ -62,6 +62,7 @@ class MainActivity : Activity() {
 
     private val blocklistExecutor = Executors.newFixedThreadPool(2)
     @Volatile private var blockedDomains: Set<String> = emptySet()
+    @Volatile private var blockedPhishingUrls: Set<String> = emptySet()
 
     private lateinit var webView: WebView
     private lateinit var prefs: SharedPreferences
@@ -203,7 +204,7 @@ class MainActivity : Activity() {
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
                     val host = request?.url?.host?.lowercase(Locale.ROOT)
-                    if (!host.isNullOrBlank() && isBlockedHost(host)) {
+                    if (!host.isNullOrBlank() && (isBlockedHost(host) || isBlockedUrl(request.url.toString()))) {
                         return WebResourceResponse(
                             "text/plain",
                             "UTF-8",
@@ -216,7 +217,7 @@ class MainActivity : Activity() {
                 @Suppress("DEPRECATION")
                 override fun shouldInterceptRequest(view: WebView?, url: String?): WebResourceResponse? {
                     val host = try { URL(url ?: return null).host.lowercase(Locale.ROOT) } catch (_: Exception) { null }
-                    if (!host.isNullOrBlank() && isBlockedHost(host)) {
+                    if (!host.isNullOrBlank() && (isBlockedHost(host) || isBlockedUrl(url ?: ""))) {
                         return WebResourceResponse(
                             "text/plain",
                             "UTF-8",
@@ -501,27 +502,52 @@ class MainActivity : Activity() {
         return result
     }
 
+    private fun parseBlocklistUrls(content: String): Set<String> {
+        val result = HashSet<String>()
+        for (rawLine in content.lineSequence()) {
+            val candidate = rawLine.trim().removePrefix("\uFEFF")
+            if (!candidate.startsWith("http://") && !candidate.startsWith("https://")) continue
+            try {
+                val parsed = URL(candidate)
+                if (!parsed.host.isNullOrBlank()) result.add(candidate.substringBefore('#'))
+            } catch (_: Exception) {
+                // تجاهل الأسطر غير الصالحة.
+            }
+        }
+        return result
+    }
+
     private fun rebuildBlockedDomains() {
         val merged = HashSet<String>()
+        val phishingUrls = HashSet<String>()
         for (list in blocklists) {
-            if (prefs.getBoolean("blocklist_${list.id}_enabled", list.id == "oisd")) {
-                val file = blocklistFile(list)
-                if (file.exists()) {
-                    try {
-                        file.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                            lines.forEach { line -> merged.addAll(parseBlocklistDomains(line)) }
-                        }
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
+            if (!prefs.getBoolean("blocklist_${list.id}_enabled", list.id == "oisd")) continue
+            val file = blocklistFile(list)
+            if (!file.exists()) continue
+            try {
+                val body = file.readText(Charsets.UTF_8)
+                if (list.id == "openphish") {
+                    phishingUrls.addAll(parseBlocklistUrls(body))
+                } else {
+                    merged.addAll(parseBlocklistDomains(body))
                 }
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
         blockedDomains = merged
+        blockedPhishingUrls = phishingUrls
         isAdBlockEnabled = blocklists.any {
             prefs.getBoolean("blocklist_${it.id}_enabled", it.id == "oisd")
         }
         prefs.edit().putBoolean("isAdBlockEnabled", isAdBlockEnabled).apply()
+    }
+
+    private fun isBlockedUrl(value: String): Boolean {
+        val normalized = value.substringBefore('#')
+        return blockedPhishingUrls.any { entry ->
+            normalized == entry || normalized.startsWith(entry.trimEnd('/') + "/")
+        }
     }
 
     private fun isBlockedHost(host: String): Boolean {
@@ -634,17 +660,21 @@ class MainActivity : Activity() {
                         } finally {
                             connection.disconnect()
                         }
-                        val domains = parseBlocklistDomains(body)
-                        if (domains.isEmpty()) throw IllegalStateException("القائمة المستلمة فارغة أو غير صالحة")
+                        val ruleCount = if (list.id == "openphish") {
+                            parseBlocklistUrls(body).size
+                        } else {
+                            parseBlocklistDomains(body).size
+                        }
+                        if (ruleCount == 0) throw IllegalStateException("القائمة المستلمة فارغة أو غير صالحة")
                         blocklistFile(list).writeText(body, Charsets.UTF_8)
                         val now = System.currentTimeMillis()
                         prefs.edit()
-                            .putInt("blocklist_${list.id}_count", domains.size)
+                            .putInt("blocklist_${list.id}_count", ruleCount)
                             .putLong("blocklist_${list.id}_updated", now)
                             .apply()
                         runOnUiThread {
                             rebuildBlockedDomains()
-                            details.text = "القواعد: ${domains.size} • آخر تحديث: ${formatBlocklistDate(now)}"
+                            details.text = "القواعد: ${ruleCount} • آخر تحديث: ${formatBlocklistDate(now)}"
                             updateButton.isEnabled = true
                             updateButton.text = "تحديث"
                             showToast("تم تحديث ${list.title}")
