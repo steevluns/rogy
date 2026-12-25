@@ -78,13 +78,12 @@ class MainActivity : Activity() {
             val btnNotifications: ImageButton = findViewById(R.id.btn_notifications)
             val btnMenu: ImageButton = findViewById(R.id.btn_menu)
 
-            // 1. زر إخفاء الصور والفيديوهات
+            // 1. إخفاء الصور وإظهارها فوراً دون إعادة تحميل الصفحة
             btnBlockMedia.setOnClickListener {
                 isMediaBlocked = !isMediaBlocked
                 saveSetting("isMediaBlocked", isMediaBlocked)
-                webView.settings.blockNetworkImage = isMediaBlocked
-                showToast(if (isMediaBlocked) "تم حجب الصور والوسائط" else "تم إظهار الصور والوسائط")
-                webView.reload()
+                applyMediaVisibility()
+                showToast(if (isMediaBlocked) "تم إخفاء الصور" else "تم إظهار الصور")
             }
 
             // 2. زر إضافة للمفضلة
@@ -160,13 +159,15 @@ class MainActivity : Activity() {
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
 
-            settings.blockNetworkImage = isMediaBlocked
+            // يتم إخفاء الصور عبر CSS حتى يمكن إظهارها مجدداً دون إعادة تحميل الصفحة.
+            settings.blockNetworkImage = false
 
             webView.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (isAdBlockEnabled) applyAdBlockScript()
                     applyContentFilters()
+                    applyMediaVisibility()
                     try {
                         CookieManager.getInstance().flush()
                     } catch (e: Exception) {
@@ -397,6 +398,31 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("إغلاق", null)
             .show()
+    }
+
+    // يطبق الإخفاء على الصور الموجودة حالياً وأي صور تضاف لاحقاً عبر DOM،
+    // من دون إعادة تحميل الصفحة أو تعطيل تنزيل الصور من الشبكة.
+    private fun applyMediaVisibility() {
+        val jsScript = if (isMediaBlocked) {
+            "(function() {" +
+                "var id = 'fbs10-media-visibility-style';" +
+                "var style = document.getElementById(id);" +
+                "if (!style) {" +
+                    "style = document.createElement('style');" +
+                    "style.id = id;" +
+                    "style.textContent = 'img, picture, video[poster], svg image, [role=img] { display: none !important; }';" +
+                    "(document.head || document.documentElement).appendChild(style);" +
+                "}" +
+            "})();"
+        } else {
+            "(function() {" +
+                "var style = document.getElementById('fbs10-media-visibility-style');" +
+                "if (style) style.remove();" +
+            "})();"
+        }
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript(jsScript, null)
+        }
     }
 
     private fun applyAdBlockScript() {
