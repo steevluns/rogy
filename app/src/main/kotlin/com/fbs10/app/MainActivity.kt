@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     private var hideUnfollowedGroups = false
     private var hideVerifiedPosts = false
     private var hideUnfollowedAccounts = false
+    private var hideExternalLinks = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -553,6 +554,7 @@ class MainActivity : Activity() {
         hideUnfollowedGroups = prefs.getBoolean("hideUnfollowedGroups", false)
         hideVerifiedPosts = prefs.getBoolean("hideVerifiedPosts", false)
         hideUnfollowedAccounts = prefs.getBoolean("hideUnfollowedAccounts", false)
+        hideExternalLinks = prefs.getBoolean("hideExternalLinks", false)
     }
 
 
@@ -839,7 +841,8 @@ class MainActivity : Activity() {
             "إخفاء صفحات قد تعجبك" + if (hidePagesYouMayLike) " [مفعل]" else "",
             "إخفاء منشورات المجموعات غير المتابعة" + if (hideUnfollowedGroups) " [مفعل]" else "",
             "إخفاء المنشورات ذات علامة الصح الزرقاء" + if (hideVerifiedPosts) " [مفعل]" else "",
-            "إخفاء منشورات حسابات لم أتابعها" + if (hideUnfollowedAccounts) " [مفعل]" else ""
+            "إخفاء منشورات حسابات لم أتابعها" + if (hideUnfollowedAccounts) " [مفعل]" else "",
+            "إخفاء المنشورات والتعليقات التي تحتوي واتساب أو تليجرام أو روابط خارجية" + if (hideExternalLinks) " [مفعل]" else ""
         )
 
         AlertDialog.Builder(this)
@@ -855,6 +858,7 @@ class MainActivity : Activity() {
                     6 -> { hideUnfollowedGroups = !hideUnfollowedGroups; saveSetting("hideUnfollowedGroups", hideUnfollowedGroups) }
                     7 -> { hideVerifiedPosts = !hideVerifiedPosts; saveSetting("hideVerifiedPosts", hideVerifiedPosts) }
                     8 -> { hideUnfollowedAccounts = !hideUnfollowedAccounts; saveSetting("hideUnfollowedAccounts", hideUnfollowedAccounts) }
+                    9 -> { hideExternalLinks = !hideExternalLinks; saveSetting("hideExternalLinks", hideExternalLinks) }
                 }
                 applyContentFilters()
                 showToast("تم تحديث الفلتر")
@@ -1071,6 +1075,7 @@ class MainActivity : Activity() {
             .put("groups", hideUnfollowedGroups)
             .put("verified", hideVerifiedPosts)
             .put("unfollowed", hideUnfollowedAccounts)
+            .put("externalLinks", hideExternalLinks)
 
         val script = """
             (function() {
@@ -1195,6 +1200,55 @@ class MainActivity : Activity() {
                         if (cfg.pages && hasAny(label, pages)) hideCard(el);
                         if (cfg.stories && (label === 'stories' || label === 'القصص')) hideCard(el);
                         if (cfg.reels && (label === 'reels' || label === 'ريلز')) hideCard(el);
+                    }
+
+                    // إخفاء المنشورات أو التعليقات التي تحتوي روابط خارجية أو إحالات إلى واتساب/تليجرام.
+                    if (cfg.externalLinks) {
+                        function isExternalOrContactLink(a) {
+                            var href = (a.getAttribute('href') || '').toLowerCase();
+                            var label = textOf(a);
+                            if (!href && !label) return false;
+                            if (/(wa\.me|whatsapp\.com|api\.whatsapp|t\.me|telegram\.me|telegram\.dog|whatsapp|telegram)/i.test(href + ' ' + label)) return true;
+                            if (/^(https?:)?\/\//i.test(href) || /^www\./i.test(href)) {
+                                try {
+                                    var url = new URL(href.indexOf('//') === 0 ? location.protocol + href : href, location.href);
+                                    var host = url.hostname.replace(/^www\./, '');
+                                    return !(host === 'facebook.com' || host.endsWith('.facebook.com') ||
+                                             host === 'fb.com' || host.endsWith('.fb.com') ||
+                                             host === 'messenger.com' || host.endsWith('.messenger.com'));
+                                } catch (e) { return true; }
+                            }
+                            return false;
+                        }
+
+                        function hideCommentOrPost(el) {
+                            var node = el;
+                            // إذا كان الرابط داخل تعليق، أخفِ التعليق وحده ولا تخفِ المنشور كله.
+                            for (var depth = 0; depth < 9 && node && node.parentElement; depth++, node = node.parentElement) {
+                                if (node.matches && node.matches('[data-testid*="comment"], [aria-label*="comment" i], [aria-label*="تعليق"], li[role="article"]')) {
+                                    node.setAttribute('data-rogy-filter-hidden', '1');
+                                    return;
+                                }
+                            }
+                            hideCard(el);
+                        }
+
+                        var linked = document.querySelectorAll('a[href]');
+                        for (var x = 0; x < linked.length; x++) {
+                            if (isExternalOrContactLink(linked[x])) hideCommentOrPost(linked[x]);
+                        }
+
+                        // يلتقط الروابط المكتوبة كنص حتى لو لم يحولها فيسبوك إلى رابط قابل للنقر.
+                        var textNodes = document.querySelectorAll('div[role="article"], article, [data-testid*="comment"], [aria-label*="comment" i], [aria-label*="تعليق"]');
+                        var urlPattern = /(https?:\/\/|www\.|wa\.me|t\.me|telegram\.me|whatsapp|telegram)/i;
+                        for (var y = 0; y < textNodes.length; y++) {
+                            var bodyText = textOf(textNodes[y]);
+                            if (urlPattern.test(bodyText)) {
+                                var parentComment = textNodes[y].closest('[data-testid*="comment"], [aria-label*="comment" i], [aria-label*="تعليق"]');
+                                if (parentComment) parentComment.setAttribute('data-rogy-filter-hidden', '1');
+                                else if (textNodes[y].matches('div[role="article"], article')) textNodes[y].setAttribute('data-rogy-filter-hidden', '1');
+                            }
+                        }
                     }
 
                     // إخفاء منشورات المجموعات التي يظهر عليها إجراء الانضمام.
