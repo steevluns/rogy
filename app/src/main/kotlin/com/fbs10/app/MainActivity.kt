@@ -1059,12 +1059,177 @@ class MainActivity : Activity() {
     }
 
     private fun applyContentFilters() {
-        val jsScript = "javascript:(function() { " +
-                "if($hideSponsored) { /* كود إخفاء الممول */ }" +
-                "if($hideReels) { /* كود إخفاء الريلز */ }" +
-                "if($hideStories) { /* كود إخفاء القصص */ }" +
-                "})()"
-        webView.evaluateJavascript(jsScript, null)
+        if (!::webView.isInitialized) return
+
+        val config = JSONObject()
+            .put("sponsored", hideSponsored)
+            .put("suggestions", hideSuggestions)
+            .put("people", hidePeopleYouMayKnow)
+            .put("reels", hideReels)
+            .put("stories", hideStories)
+            .put("pages", hidePagesYouMayLike)
+            .put("groups", hideUnfollowedGroups)
+            .put("verified", hideVerifiedPosts)
+            .put("unfollowed", hideUnfollowedAccounts)
+
+        val script = """
+            (function() {
+                var cfg = __ROGY_FILTER_CONFIG__;
+                window.__rogyFilterConfig = cfg;
+
+                if (!window.__rogyFilterStyle) {
+                    var style = document.createElement('style');
+                    style.id = 'rogy-content-filter-style';
+                    style.textContent = '[data-rogy-filter-hidden="1"]{display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;overflow:hidden!important;margin:0!important;padding:0!important;border:0!important}';
+                    (document.head || document.documentElement).appendChild(style);
+                    window.__rogyFilterStyle = true;
+                }
+
+                function textOf(el) {
+                    return ((el && (el.innerText || el.textContent)) || '')
+                        .replace(/\s+/g, ' ').trim().toLowerCase();
+                }
+
+                function hasAny(text, terms) {
+                    for (var i = 0; i < terms.length; i++) {
+                        if (text.indexOf(terms[i]) !== -1) return true;
+                    }
+                    return false;
+                }
+
+                function cardFor(el) {
+                    if (!el) return null;
+                    var card = el.closest('div[role="article"], article, [data-pagelet^="FeedUnit_"], [data-testid="story"], [data-testid*="post"]');
+                    if (card) return card;
+                    var node = el;
+                    for (var i = 0; i < 7 && node && node.parentElement; i++) {
+                        node = node.parentElement;
+                        if (node.matches && node.matches('div[role="main"], main, body')) break;
+                        var rect = node.getBoundingClientRect ? node.getBoundingClientRect() : null;
+                        if (rect && rect.width > 240 && rect.height > 90) {
+                            var t = textOf(node);
+                            if (t.length > 25 && t.length < 7000) return node;
+                        }
+                    }
+                    return null;
+                }
+
+                function hideCard(el) {
+                    var card = cardFor(el);
+                    if (card && card !== document.body && card !== document.documentElement) {
+                        card.setAttribute('data-rogy-filter-hidden', '1');
+                    }
+                }
+
+                function clearOldMarks() {
+                    var marked = document.querySelectorAll('[data-rogy-filter-hidden="1"]');
+                    for (var i = 0; i < marked.length; i++) {
+                        marked[i].removeAttribute('data-rogy-filter-hidden');
+                    }
+                }
+
+                function scan() {
+                    if (!document.body) return;
+                    clearOldMarks();
+
+                    var articles = document.querySelectorAll('div[role="article"], article, [data-pagelet^="FeedUnit_"], [data-testid*="post"]');
+                    var all = document.querySelectorAll('div, span, a, h2, h3, [role="heading"], [aria-label]');
+                    var sponsored = ['sponsored', 'ممول', 'إعلان ممول', 'برعاية'];
+                    var suggestion = ['suggested for you', 'مقترح لك', 'اقتراحات قد تعجبك', 'قد يعجبك'];
+                    var people = ['people you may know', 'أشخاص قد تعرفهم', 'أشخاص قد تعرفهم على facebook'];
+                    var reels = ['reels', 'ريلز', 'مقاطع ريلز'];
+                    var stories = ['stories', 'القصص', 'قصتك'];
+                    var pages = ['pages you may like', 'صفحات قد تعجبك', 'صفحات مقترحة'];
+                    var groups = ['join group', 'انضمام إلى المجموعة', 'انضم إلى المجموعة', 'مجموعة مقترحة'];
+                    var follow = ['follow', 'متابعة'];
+                    var join = ['join', 'انضمام'];
+
+                    for (var i = 0; i < articles.length; i++) {
+                        var article = articles[i];
+                        var t = textOf(article);
+                        if (cfg.sponsored && hasAny(t, sponsored)) article.setAttribute('data-rogy-filter-hidden', '1');
+                        if (cfg.suggestions && hasAny(t, suggestion)) article.setAttribute('data-rogy-filter-hidden', '1');
+                        if (cfg.people && hasAny(t, people)) article.setAttribute('data-rogy-filter-hidden', '1');
+                        if (cfg.reels && (hasAny(t, reels) || article.querySelector('a[href*="/reel/"], a[href*="/reels/"]'))) article.setAttribute('data-rogy-filter-hidden', '1');
+                        if (cfg.stories && (hasAny(t, stories) || article.querySelector('a[href*="/stories/"]'))) article.setAttribute('data-rogy-filter-hidden', '1');
+                        if (cfg.pages && hasAny(t, pages)) article.setAttribute('data-rogy-filter-hidden', '1');
+
+                        if (cfg.verified) {
+                            var badges = article.querySelectorAll('[aria-label], [title], [data-testid]');
+                            for (var b = 0; b < badges.length; b++) {
+                                var badgeText = ((badges[b].getAttribute('aria-label') || '') + ' ' +
+                                    (badges[b].getAttribute('title') || '') + ' ' +
+                                    (badges[b].getAttribute('data-testid') || '')).toLowerCase();
+                                if (hasAny(badgeText, ['verified', 'موثق', 'تم التحقق'])) {
+                                    article.setAttribute('data-rogy-filter-hidden', '1');
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (cfg.unfollowed) {
+                            var buttons = article.querySelectorAll('a, button, [role="button"]');
+                            for (var q = 0; q < buttons.length; q++) {
+                                var bt = textOf(buttons[q]);
+                                if (bt === 'follow' || bt === 'متابعة') {
+                                    article.setAttribute('data-rogy-filter-hidden', '1');
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (cfg.groups && hasAny(t, groups)) {
+                            article.setAttribute('data-rogy-filter-hidden', '1');
+                        }
+                    }
+
+                    // إخفاء وحدات الاقتراحات والقصص والريلز التي لا تظهر كمنشورات منفردة.
+                    for (var j = 0; j < all.length; j++) {
+                        var el = all[j];
+                        if (!el || el.children.length > 3) continue;
+                        var label = textOf(el);
+                        if (!label || label.length > 180) continue;
+
+                        if (cfg.people && hasAny(label, people)) hideCard(el);
+                        if (cfg.suggestions && hasAny(label, suggestion)) hideCard(el);
+                        if (cfg.pages && hasAny(label, pages)) hideCard(el);
+                        if (cfg.stories && (label === 'stories' || label === 'القصص')) hideCard(el);
+                        if (cfg.reels && (label === 'reels' || label === 'ريلز')) hideCard(el);
+                    }
+
+                    // إخفاء منشورات المجموعات التي يظهر عليها إجراء الانضمام.
+                    if (cfg.groups) {
+                        var actions = document.querySelectorAll('a, button, [role="button"]');
+                        for (var k = 0; k < actions.length; k++) {
+                            var actionText = textOf(actions[k]);
+                            if (actionText === 'join group' || actionText === 'انضمام إلى المجموعة' || actionText === 'انضم إلى المجموعة') {
+                                hideCard(actions[k]);
+                            }
+                        }
+                    }
+                }
+
+                if (window.__rogyFilterObserver) {
+                    window.__rogyFilterObserver.disconnect();
+                }
+                scan();
+                var timer = null;
+                window.__rogyFilterObserver = new MutationObserver(function() {
+                    if (timer) return;
+                    timer = window.setTimeout(function() {
+                        timer = null;
+                        scan();
+                    }, 350);
+                });
+                window.__rogyFilterObserver.observe(document.documentElement, {
+                    childList: true,
+                    subtree: true,
+                    characterData: true
+                });
+            })();
+        """.trimIndent().replace("__ROGY_FILTER_CONFIG__", config.toString())
+
+        webView.evaluateJavascript(script, null)
     }
 
     private fun showToast(message: String) {
