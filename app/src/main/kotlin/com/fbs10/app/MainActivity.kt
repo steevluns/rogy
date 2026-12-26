@@ -264,6 +264,7 @@ class MainActivity : Activity() {
                     super.onPageFinished(view, url)
                     applyContentFilters()
                     applyMediaVisibility()
+                    applyAllCommentsSort()
                 }
             }
 
@@ -883,6 +884,81 @@ class MainActivity : Activity() {
         }
         if (::webView.isInitialized) {
             webView.evaluateJavascript(jsScript, null)
+        }
+    }
+
+    // يختار "كل التعليقات" تلقائياً بدلاً من "الأكثر ملاءمة" عند فتح التعليقات.
+    // يعمل على تسميات فيسبوك العربية والإنجليزية، ولا يغيّر أي إعدادات أخرى.
+    private fun applyAllCommentsSort() {
+        val script = """
+            (function() {
+                if (window.__rogyAllCommentsSortInstalled) return;
+                window.__rogyAllCommentsSortInstalled = true;
+
+                var relevantLabels = ['الأكثر ملاءمة', 'Most relevant', 'Most Relevant'];
+                var allLabels = ['كل التعليقات', 'All comments', 'All Comments'];
+
+                function labelOf(el) {
+                    return ((el && (el.innerText || el.textContent)) || '')
+                        .replace(/\\s+/g, ' ').trim();
+                }
+
+                function findVisible(elements, labels) {
+                    for (var i = 0; i < elements.length; i++) {
+                        var el = elements[i];
+                        if (!el || !el.getBoundingClientRect ||
+                            el.getBoundingClientRect().width === 0 ||
+                            el.getBoundingClientRect().height === 0) continue;
+                        var text = labelOf(el);
+                        for (var j = 0; j < labels.length; j++) {
+                            if (text === labels[j] || text.indexOf(labels[j]) !== -1) return el;
+                        }
+                    }
+                    return null;
+                }
+
+                function selectAllComments() {
+                    var controls = document.querySelectorAll(
+                        '[role="button"], button, [role="menuitem"], a'
+                    );
+                    var trigger = findVisible(controls, relevantLabels);
+                    if (!trigger) return;
+
+                    if (trigger.getAttribute('data-rogy-all-comments-opened') === '1') return;
+                    trigger.setAttribute('data-rogy-all-comments-opened', '1');
+                    trigger.click();
+
+                    window.setTimeout(function() {
+                        var menuItems = document.querySelectorAll(
+                            '[role="menuitem"], [role="option"], [role="button"], button, a, span, div'
+                        );
+                        var option = findVisible(menuItems, allLabels);
+                        if (option) {
+                            var clickable = option.closest(
+                                '[role="menuitem"], [role="option"], [role="button"], button, a'
+                            ) || option;
+                            clickable.click();
+                        } else {
+                            trigger.removeAttribute('data-rogy-all-comments-opened');
+                        }
+                    }, 300);
+                }
+
+                selectAllComments();
+                var observer = new MutationObserver(function() {
+                    selectAllComments();
+                });
+                observer.observe(document.documentElement, {
+                    childList: true,
+                    subtree: true,
+                    attributes: false
+                });
+                window.setTimeout(selectAllComments, 700);
+                window.setTimeout(selectAllComments, 1600);
+            })();
+        """.trimIndent()
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript(script, null)
         }
     }
 
