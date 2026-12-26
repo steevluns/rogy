@@ -265,6 +265,7 @@ class MainActivity : Activity() {
                     applyContentFilters()
                     applyMediaVisibility()
                     applyAllCommentsSort()
+                    applyEnterNewlineBehavior()
                 }
             }
 
@@ -955,6 +956,97 @@ class MainActivity : Activity() {
                 });
                 window.setTimeout(selectAllComments, 700);
                 window.setTimeout(selectAllComments, 1600);
+            })();
+        """.trimIndent()
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+
+    // يجعل زر Enter داخل محرر رسائل فيسبوك يضيف سطراً جديداً بدلاً من إرسال الرسالة.
+    // يعمل داخل محادثات Messenger فقط، ولا يغيّر سلوك حقول البحث أو بقية النماذج.
+    private fun applyEnterNewlineBehavior() {
+        val script = """
+            (function() {
+                if (window.__rogyEnterNewlineInstalled) return;
+                window.__rogyEnterNewlineInstalled = true;
+
+                function isMessengerPage() {
+                    return /\\/(messages|messenger)(\\/|$)/i.test(location.pathname) ||
+                           /messenger\\.com/i.test(location.hostname);
+                }
+
+                function insertNewLine(el) {
+                    try {
+                        if (el.isContentEditable || el.getAttribute('contenteditable') === 'true') {
+                            el.focus();
+                            if (!document.execCommand('insertLineBreak', false, null)) {
+                                var selection = window.getSelection();
+                                if (selection && selection.rangeCount) {
+                                    var range = selection.getRangeAt(0);
+                                    range.deleteContents();
+                                    var br = document.createElement('br');
+                                    range.insertNode(br);
+                                    range.setStartAfter(br);
+                                    range.collapse(true);
+                                    selection.removeAllRanges();
+                                    selection.addRange(range);
+                                }
+                            }
+                            el.dispatchEvent(new InputEvent('input', {
+                                bubbles: true,
+                                inputType: 'insertLineBreak'
+                            }));
+                            return true;
+                        }
+
+                        if (el.tagName === 'TEXTAREA') {
+                            var start = el.selectionStart;
+                            var end = el.selectionEnd;
+                            el.setRangeText('\\n', start, end, 'end');
+                            el.dispatchEvent(new Event('input', {bubbles:true}));
+                            return true;
+                        }
+                    } catch (e) {}
+                    return false;
+                }
+
+                document.addEventListener('keydown', function(event) {
+                    if (event.key !== 'Enter' && event.keyCode !== 13) return;
+                    if (!isMessengerPage()) return;
+
+                    var target = event.target;
+                    if (!target || !target.closest) return;
+
+                    var editor = target.closest(
+                        '[contenteditable="true"][role="textbox"], ' +
+                        '[contenteditable="true"][data-lexical-editor="true"], ' +
+                        '[contenteditable="true"], textarea'
+                    );
+                    if (!editor) return;
+
+                    // لا نعترض Enter في حقول البحث أو النماذج خارج محرر الرسائل.
+                    var label = [
+                        editor.getAttribute('aria-label') || '',
+                        editor.getAttribute('data-testid') || '',
+                        editor.getAttribute('placeholder') || '',
+                        editor.getAttribute('data-placeholder') || ''
+                    ].join(' ').toLowerCase();
+
+                    var isComposer = /message|رسالة|reply|رد|chat|محادث/.test(label) ||
+                        !!editor.closest('[data-testid*="composer"], [data-testid*="message"], ' +
+                                         '[aria-label*="message" i], [aria-label*="رسالة"]');
+
+                    // في واجهة Messenger قد لا يضع فيسبوك وصفاً للمحرر؛
+                    // وجود محرر contenteditable داخل صفحة المحادثات يكفي.
+                    if (!isComposer && !(editor.isContentEditable && /\\/(messages|messenger)(\\/|$)/i.test(location.pathname))) return;
+
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+                    insertNewLine(editor);
+                }, true);
             })();
         """.trimIndent()
         if (::webView.isInitialized) {
