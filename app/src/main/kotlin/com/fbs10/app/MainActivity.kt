@@ -994,10 +994,7 @@ class MainActivity : Activity() {
                                     selection.addRange(range);
                                 }
                             }
-                            el.dispatchEvent(new InputEvent('input', {
-                                bubbles: true,
-                                inputType: 'insertLineBreak'
-                            }));
+                            el.dispatchEvent(new Event('input', {bubbles: true}));
                             return true;
                         }
 
