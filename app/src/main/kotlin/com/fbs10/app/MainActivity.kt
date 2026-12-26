@@ -973,8 +973,8 @@ class MainActivity : Activity() {
                 window.__rogyEnterNewlineInstalled = true;
 
                 function isMessengerPage() {
-                    return /\\/(messages|messenger)(\\/|$)/i.test(location.pathname) ||
-                           /messenger\\.com/i.test(location.hostname);
+                    return \/(messages|messenger)(\/|$)/i.test(location.pathname) ||
+                           /messenger\.com/i.test(location.hostname);
                 }
 
                 function insertNewLine(el) {
@@ -1037,7 +1037,7 @@ class MainActivity : Activity() {
 
                     // في واجهة Messenger قد لا يضع فيسبوك وصفاً للمحرر؛
                     // وجود محرر contenteditable داخل صفحة المحادثات يكفي.
-                    if (!isComposer && !(editor.isContentEditable && /\\/(messages|messenger)(\\/|$)/i.test(location.pathname))) return;
+                    if (!isComposer && !(editor.isContentEditable && \/(messages|messenger)(\/|$)/i.test(location.pathname))) return;
 
                     event.preventDefault();
                     event.stopPropagation();
