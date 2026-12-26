@@ -110,7 +110,6 @@ class MainActivity : Activity() {
     private var hideUnfollowedGroups = false
     private var hideVerifiedPosts = false
     private var hideUnfollowedAccounts = false
-    private var hideExternalLinks = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -233,6 +232,20 @@ class MainActivity : Activity() {
             settings.blockNetworkImage = false
 
             webView.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return false
+                    return routeExternalUrl(uri.toString())
+                }
+
+                @Suppress("DEPRECATION")
+                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                    if (url.isNullOrBlank()) return false
+                    return routeExternalUrl(url)
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest?
@@ -332,6 +345,82 @@ class MainActivity : Activity() {
             loadMobileFacebookPage("https://m.facebook.com")
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    /**
+     * يترك روابط Facebook داخل WebView، ويفتح الروابط الخارجية ومخططات التطبيقات
+     * (WhatsApp وTelegram وmailto وtel وغيرها) بواسطة تطبيق Android المناسب.
+     */
+    private fun routeExternalUrl(rawUrl: String): Boolean {
+        val uri = try { Uri.parse(rawUrl) } catch (_: Exception) { return false }
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
+        val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+
+        // صفحات Facebook ومسنجر تبقى داخل التطبيق للحفاظ على جلسة تسجيل الدخول.
+        val isFacebookHost = host == "facebook.com" || host.endsWith(".facebook.com") ||
+            host == "fb.com" || host.endsWith(".fb.com") ||
+            host == "messenger.com" || host.endsWith(".messenger.com")
+        if ((scheme == "http" || scheme == "https") && isFacebookHost) return false
+
+        // روابط intent:// قد تحتوي على package لتشغيل التطبيق المقصود مباشرة.
+        if (scheme == "intent") {
+            return try {
+                val intent = Intent.parseUri(rawUrl, Intent.URI_INTENT_SCHEME).apply {
+                    action = Intent.ACTION_VIEW
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    component = null
+                    selector = null
+                }
+                try {
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    val fallback = intent.getStringExtra("browser_fallback_url")
+                    if (!fallback.isNullOrBlank()) {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback)))
+                    } else {
+                        showToast("التطبيق المطلوب غير مثبت")
+                    }
+                }
+                true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                showToast("تعذر فتح الرابط")
+                true
+            }
+        }
+
+        // فتح الروابط الخارجية والتطبيقات عبر Android؛ لا نمنع أو نخفي أي محتوى.
+        if (scheme in setOf("http", "https", "whatsapp", "tg", "telegram", "mailto", "tel", "sms", "market")) {
+            return try {
+                startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                true
+            } catch (_: android.content.ActivityNotFoundException) {
+                if (scheme == "http" || scheme == "https") {
+                    // لا يوجد متصفح خارجي متاح: دع WebView يحاول فتح صفحة الويب.
+                    false
+                } else {
+                    showToast("لا يوجد تطبيق مثبت لفتح هذا الرابط")
+                    true
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                showToast("تعذر فتح الرابط")
+                true
+            }
+        }
+
+        // أي مخطط آخر يحاول Android فتحه بالتطبيق المسجل له.
+        return if (scheme != "about" && scheme != "javascript" && scheme != "file" && scheme != "data") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                true
+            } catch (_: Exception) {
+                showToast("لا يوجد تطبيق متوافق مع هذا الرابط")
+                true
+            }
+        } else {
+            false
         }
     }
 
@@ -554,7 +643,6 @@ class MainActivity : Activity() {
         hideUnfollowedGroups = prefs.getBoolean("hideUnfollowedGroups", false)
         hideVerifiedPosts = prefs.getBoolean("hideVerifiedPosts", false)
         hideUnfollowedAccounts = prefs.getBoolean("hideUnfollowedAccounts", false)
-        hideExternalLinks = prefs.getBoolean("hideExternalLinks", false)
     }
 
 
@@ -842,7 +930,6 @@ class MainActivity : Activity() {
             "إخفاء منشورات المجموعات غير المتابعة" + if (hideUnfollowedGroups) " [مفعل]" else "",
             "إخفاء المنشورات ذات علامة الصح الزرقاء" + if (hideVerifiedPosts) " [مفعل]" else "",
             "إخفاء منشورات حسابات لم أتابعها" + if (hideUnfollowedAccounts) " [مفعل]" else "",
-            "إخفاء المنشورات والتعليقات التي تحتوي واتساب أو تليجرام أو روابط خارجية" + if (hideExternalLinks) " [مفعل]" else ""
         )
 
         AlertDialog.Builder(this)
@@ -858,7 +945,6 @@ class MainActivity : Activity() {
                     6 -> { hideUnfollowedGroups = !hideUnfollowedGroups; saveSetting("hideUnfollowedGroups", hideUnfollowedGroups) }
                     7 -> { hideVerifiedPosts = !hideVerifiedPosts; saveSetting("hideVerifiedPosts", hideVerifiedPosts) }
                     8 -> { hideUnfollowedAccounts = !hideUnfollowedAccounts; saveSetting("hideUnfollowedAccounts", hideUnfollowedAccounts) }
-                    9 -> { hideExternalLinks = !hideExternalLinks; saveSetting("hideExternalLinks", hideExternalLinks) }
                 }
                 applyContentFilters()
                 showToast("تم تحديث الفلتر")
@@ -1075,7 +1161,6 @@ class MainActivity : Activity() {
             .put("groups", hideUnfollowedGroups)
             .put("verified", hideVerifiedPosts)
             .put("unfollowed", hideUnfollowedAccounts)
-            .put("externalLinks", hideExternalLinks)
 
         val script = """
             (function() {
@@ -1203,54 +1288,6 @@ class MainActivity : Activity() {
                     }
 
                     // إخفاء المنشورات أو التعليقات التي تحتوي روابط خارجية أو إحالات إلى واتساب/تليجرام.
-                    if (cfg.externalLinks) {
-                        function isExternalOrContactLink(a) {
-                            var href = (a.getAttribute('href') || '').toLowerCase();
-                            var label = textOf(a);
-                            if (!href && !label) return false;
-                            if (/(wa\.me|whatsapp\.com|api\.whatsapp|t\.me|telegram\.me|telegram\.dog|whatsapp|telegram)/i.test(href + ' ' + label)) return true;
-                            if (/^(https?:)?\/\//i.test(href) || /^www\./i.test(href)) {
-                                try {
-                                    var url = new URL(href.indexOf('//') === 0 ? location.protocol + href : href, location.href);
-                                    var host = url.hostname.replace(/^www\./, '');
-                                    return !(host === 'facebook.com' || host.endsWith('.facebook.com') ||
-                                             host === 'fb.com' || host.endsWith('.fb.com') ||
-                                             host === 'messenger.com' || host.endsWith('.messenger.com'));
-                                } catch (e) { return true; }
-                            }
-                            return false;
-                        }
-
-                        function hideCommentOrPost(el) {
-                            var node = el;
-                            // إذا كان الرابط داخل تعليق، أخفِ التعليق وحده ولا تخفِ المنشور كله.
-                            for (var depth = 0; depth < 9 && node && node.parentElement; depth++, node = node.parentElement) {
-                                if (node.matches && node.matches('[data-testid*="comment"], [aria-label*="comment" i], [aria-label*="تعليق"], li[role="article"]')) {
-                                    node.setAttribute('data-rogy-filter-hidden', '1');
-                                    return;
-                                }
-                            }
-                            hideCard(el);
-                        }
-
-                        var linked = document.querySelectorAll('a[href]');
-                        for (var x = 0; x < linked.length; x++) {
-                            if (isExternalOrContactLink(linked[x])) hideCommentOrPost(linked[x]);
-                        }
-
-                        // يلتقط الروابط المكتوبة كنص حتى لو لم يحولها فيسبوك إلى رابط قابل للنقر.
-                        var textNodes = document.querySelectorAll('div[role="article"], article, [data-testid*="comment"], [aria-label*="comment" i], [aria-label*="تعليق"]');
-                        var urlPattern = /(https?:\/\/|www\.|wa\.me|t\.me|telegram\.me|whatsapp|telegram)/i;
-                        for (var y = 0; y < textNodes.length; y++) {
-                            var bodyText = textOf(textNodes[y]);
-                            if (urlPattern.test(bodyText)) {
-                                var parentComment = textNodes[y].closest('[data-testid*="comment"], [aria-label*="comment" i], [aria-label*="تعليق"]');
-                                if (parentComment) parentComment.setAttribute('data-rogy-filter-hidden', '1');
-                                else if (textNodes[y].matches('div[role="article"], article')) textNodes[y].setAttribute('data-rogy-filter-hidden', '1');
-                            }
-                        }
-                    }
-
                     // إخفاء منشورات المجموعات التي يظهر عليها إجراء الانضمام.
                     if (cfg.groups) {
                         var actions = document.querySelectorAll('a, button, [role="button"]');
